@@ -31,6 +31,8 @@ const THEMES = {
   sakura: { name: '夜桜', right: [1.00, 0.38, 0.62], left: [0.62, 0.36, 1.00], ui: '#ffb0cb' },
   prism:  { name: '虹',   right: null, left: null, ui: '#d9d4ff' } // 音の高さで色が変わる
 };
+// サイトのバージョン。更新するたびに数字を上げる（画面の下に出るので、新しくなったか分かる）
+const VERSION = 'v1.0';
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 
 /* ---- 端末に保存する設定（壊れていても初期値で動く） ---- */
@@ -1548,6 +1550,7 @@ const ui = {
   index: -1, mode: 'listen', idle: 0, request: 0, seeking: false, wake: null,
 
   init() {
+    $('version').textContent = VERSION;
     // 作曲家ごとにまとめて並べる（SONGS の順は、そのまま「次の曲」の順）
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
     const groups = {};

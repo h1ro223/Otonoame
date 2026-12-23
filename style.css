@@ -191,14 +191,6 @@ body.dropping #drop{display:flex}
   .volume{display:none}
 }
 @media (max-height:480px){
-  .sheet{justify-content:flex-start;padding-top:calc(22px + var(--st))}
-  .toolbar{margin-top:14px}
-  .lists{margin-top:16px}
-  .programme,#listOriginal ol{column-gap:40px}
-  .group{padding-bottom:16px}
-  .masthead{display:flex;align-items:baseline;gap:20px}
-  .masthead h1{font-size:36px}
-  .masthead p{margin:0;font-size:14px}
   #practiceBar{top:calc(6px + var(--st))}
   #practiceBar button{height:36px}
   body.playing.practising #toast{top:calc(56px + var(--st))}
@@ -207,6 +199,72 @@ body.dropping #drop{display:flex}
   .seek input[type=range]{height:22px}
   .volume{display:none}
   #opening{top:20%}
+}
+
+/* ---- スマホの曲えらびは、スクロールせずに1画面に収める ---- */
+@media (max-width:600px) and (orientation:portrait){
+  .sheet{justify-content:center;padding:calc(10px + var(--st)) calc(16px + var(--sr)) calc(8px + var(--sb)) calc(16px + var(--sl))}
+  .masthead h1{font-size:clamp(30px,5.5vh,46px)}
+  .masthead p{margin-top:4px;font-size:13px}
+  .toolbar{margin-top:clamp(8px,2vh,24px);gap:4px}
+  .actions{order:-1;width:100%;flex-wrap:nowrap;gap:8px;margin:0}
+  .actions button{flex:1;padding:0 6px;font-size:13px;white-space:nowrap}
+  #tabs button{min-height:40px;padding:8px 2px;font-size:15px}
+  .lists{margin-top:clamp(8px,1.6vh,20px)}
+  .programme,#listOriginal ol{columns:2;column-gap:16px}
+  .programme.off{display:block}
+  .group{padding-bottom:clamp(6px,1.6vh,18px)}
+  h2{font-size:12px;letter-spacing:.12em;padding-bottom:2px}
+  .song{align-items:center;gap:7px;min-height:clamp(38px,5.6vh,52px);padding:6px 0}
+  .song i{width:5px;height:5px}
+  .song .name{font-size:clamp(13px,3.7vw,16.5px);letter-spacing:0;white-space:nowrap}
+  .song .len{font-size:11px;min-width:0}
+  .hint{margin-top:4px;font-size:11px;line-height:1.5}
+  footer{margin-top:6px}
+  #settings{padding:calc(10px + var(--st)) 14px calc(10px + var(--sb))}
+  #settings .panel{padding:16px 18px 8px}
+  .switch{padding:10px 0}
+  .switch small{font-size:11.5px;line-height:1.45;margin-top:3px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .sheet{display:grid;grid-template-columns:auto 1fr auto;align-content:center;column-gap:18px;
+    padding:calc(6px + var(--st)) calc(18px + var(--sr)) calc(4px + var(--sb)) calc(18px + var(--sl))}
+  .masthead{display:contents}
+  .masthead h1{grid-area:1/1;align-self:end;font-size:clamp(22px,7vh,32px);white-space:nowrap}
+  .masthead p{grid-area:2/1;margin:0;padding-bottom:5px;font-size:10px;letter-spacing:.02em;white-space:nowrap}
+  .masthead .openSettings{position:static;grid-area:1/3/3/4;align-self:end}
+  .toolbar{grid-area:1/2/3/3;align-self:end;flex-wrap:nowrap;margin:0;border:0;gap:10px}
+  #tabs{gap:14px}
+  #tabs button{min-height:40px;padding:8px 2px;margin:0;font-size:14px;letter-spacing:.02em;white-space:nowrap}
+  .actions{flex-wrap:nowrap;gap:8px;margin:0 0 5px}
+  .actions button{min-height:34px;padding:0 11px;font-size:12px;letter-spacing:0;white-space:nowrap}
+  .lists,.hint,footer{grid-column:1/-1}
+  .lists{margin:0;padding-top:clamp(6px,2.4vh,16px);border-top:1px solid var(--line)}
+  .programme{columns:3;column-gap:24px}
+  .programme.off{display:block}
+  #listOriginal ol{columns:2;column-gap:24px}
+  .group{padding-bottom:clamp(4px,1.8vh,14px)}
+  h2{font-size:11px;padding-bottom:0}
+  .song{align-items:center;gap:8px;min-height:clamp(31px,9.2vh,44px);padding:3px 0}
+  .song .name{font-size:clamp(13px,1.9vw,16px);letter-spacing:0;white-space:nowrap}
+  .song .len{font-size:11px;min-width:0}
+  .hint{margin-top:2px;font-size:11px;line-height:1.4}
+  footer{margin-top:2px}
+  /* 設定も2列にして、1画面に入れる */
+  #settings{padding:8px calc(8px + var(--sr)) calc(8px + var(--sb)) calc(8px + var(--sl))}
+  #settings .panel{width:min(100%,720px);padding:14px 20px 6px;display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+  #settings h2,#closeSettings{grid-column:1/-1}
+  .switch{gap:12px;padding:9px 0}
+  .switch b{font-size:14px}
+  .switch small{font-size:11px;line-height:1.45;margin-top:2px}
+  #closeSettings{height:40px;margin-top:2px}
+}
+/* スマホでは、一番下の表記を1行にまとめる */
+@media (max-width:600px) and (orientation:portrait),(orientation:landscape) and (max-height:520px){
+  footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:12px;font-size:11.5px}
+  footer details{margin:0}
+  footer details[open]{flex-basis:100%}
+  footer summary{padding:4px 0}
 }
 @media (prefers-reduced-motion:reduce){
   #opening.show{animation-name:openingStill}
