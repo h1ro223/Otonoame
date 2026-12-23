@@ -32,27 +32,22 @@
       <p>光が降る、グランドピアノ。</p>
       <button type="button" class="openSettings">設定</button>
     </header>
-    <div class="programme">
-      <section>
-        <h2>クラシック</h2>
-        <ol id="listClassic"></ol>
-      </section>
-      <section>
-        <h2>オリジナル</h2>
-        <ol id="listOriginal"></ol>
-        <h2 class="own">自分で弾く</h2>
-        <button id="freePlay" class="song" type="button">
-          <span class="name">自由に弾く</span>
-        </button>
-        <p class="hint">曲の再生中に「練習」を押すと、弾いて練習できます。</p>
-        <h2 class="own">自分の曲</h2>
-        <button id="openFile" class="song" type="button">
-          <span class="name">MIDI・楽譜を開く</span><span class="by">.mid .musicxml .mxl</span>
-        </button>
-        <p class="hint" id="dropHint">パソコンなら、画面にドラッグしても開けます。</p>
+    <div class="toolbar">
+      <div id="tabs" role="group" aria-label="曲の種類">
+        <button type="button" data-list="listClassic" aria-pressed="true">クラシック<small></small></button>
+        <button type="button" data-list="listOriginal" aria-pressed="false">オリジナル<small></small></button>
+      </div>
+      <div class="actions">
+        <button id="freePlay" type="button">自由に弾く</button>
+        <button id="openFile" type="button">MIDI・楽譜を開く</button>
         <input id="file" type="file" accept=".mid,.midi,.musicxml,.mxl,.xml,audio/midi,audio/x-midi" hidden>
-      </section>
+      </div>
     </div>
+    <div class="lists">
+      <div id="listClassic" class="programme"></div>
+      <div id="listOriginal" class="programme off"></div>
+    </div>
+    <p class="hint">曲の再生中に「練習」を押すと、弾いて練習できます。開ける楽譜は .mid .musicxml .mxl です。<span id="dropHint">パソコンなら、画面にドラッグしても開けます。</span></p>
     <footer>
       <p>made by <a href="https://github.com/h1ro223" target="_blank" rel="noopener">hiro/ヒロ</a></p>
       <details>
@@ -60,7 +55,8 @@
         <p>ピアノ音源：<a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano V3</a>（Alexander Holm、<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>）</p>
         <p>クラシックの演奏データ：Bernd Krueger（<a href="http://www.piano-midi.de" target="_blank" rel="noopener">piano-midi.de</a>、<a href="https://creativecommons.org/licenses/by-sa/3.0/de/" target="_blank" rel="noopener">CC BY-SA 3.0 DE</a>）。このサイト用に形式を変換しています。変換後のデータも同じライセンスです。</p>
         <p>ノクターン 第2番：<a href="https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1590" target="_blank" rel="noopener">Mutopia Project</a>（Renato Biolcati Rinaldi 浄書、<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>）の楽譜をもとに、強弱・テンポ・ペダルを付けて演奏データにしました。変換後のデータも同じライセンスです。</p>
-        <p>オリジナル曲：Claude 作曲</p>
+        <p>きらきら星変奏曲：<a href="https://github.com/jcdevaney/TAVERN" target="_blank" rel="noopener">TAVERN</a>（Johanna Devaney ほか、<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>）の楽譜データをもとに、くり返し・強弱・テンポ・ペダルを付けて演奏データにしました。変換後のデータも同じライセンスです。</p>
+        <p>きらきら星：フランス民謡、Claude 編曲　／　オリジナル曲：Claude 作曲</p>
       </details>
     </footer>
   </div>
