@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050609">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="光の音符が降ってくる、眺めて聴くためのグランドピアノ。">
+<title>音の雨</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="stage" aria-label="ピアノの演奏映像"></canvas>
+
+<!-- 曲が始まる時に浮かぶタイトル -->
+<div id="opening" aria-hidden="true">
+  <p id="openingTitle"></p>
+  <p id="openingComposer"></p>
+</div>
+
+<!-- 曲えらび -->
+<main id="library">
+  <div class="sheet">
+    <header class="masthead">
+      <h1>音の雨</h1>
+      <p>光が降る、グランドピアノ。</p>
+    </header>
+    <div class="programme">
+      <section>
+        <h2>クラシック</h2>
+        <ol id="listClassic"></ol>
+      </section>
+      <section>
+        <h2>オリジナル</h2>
+        <ol id="listOriginal"></ol>
+        <h2 class="own">自分の曲</h2>
+        <button id="openFile" class="song" type="button">
+          <span class="name">MIDIファイルを開く</span><span class="by">.mid</span>
+        </button>
+        <p class="hint" id="dropHint">パソコンなら、画面にドラッグしても開けます。</p>
+        <input id="file" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
+      </section>
+    </div>
+    <footer>
+      <p>made by <a href="https://github.com/h1ro223" target="_blank" rel="noopener">hiro/ヒロ</a></p>
+      <details>
+        <summary>音源と演奏データについて</summary>
+        <p>ピアノ音源：<a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano V3</a>（Alexander Holm、<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>）</p>
+        <p>クラシックの演奏データ：Bernd Krueger（<a href="http://www.piano-midi.de" target="_blank" rel="noopener">piano-midi.de</a>、<a href="https://creativecommons.org/licenses/by-sa/3.0/de/" target="_blank" rel="noopener">CC BY-SA 3.0 DE</a>）。このサイト用に形式を変換しています。変換後のデータも同じライセンスです。</p>
+        <p>オリジナル曲：Claude 作曲</p>
+      </details>
+    </footer>
+  </div>
+</main>
+
+<!-- 再生中の操作 -->
+<nav id="controls" aria-label="再生の操作">
+  <div class="seek">
+    <span id="now">0:00</span>
+    <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="再生位置">
+    <span id="total">0:00</span>
+  </div>
+  <div class="buttons">
+    <button id="toLibrary" type="button" class="text">曲えらび</button>
+    <div class="transport">
+      <button id="prev" type="button" aria-label="前の曲"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button>
+      <button id="play" type="button" aria-label="再生"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 4.5v15L20 12z"/><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+      <button id="next" type="button" aria-label="次の曲"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button>
+    </div>
+    <div class="side">
+      <button id="speed" type="button" class="text" aria-label="再生速度">1.0倍</button>
+      <button id="theme" type="button" class="text" aria-label="光の色"><i></i><span id="themeName">月白</span></button>
+      <label class="volume"><span>音量</span><input id="volume" type="range" min="0" max="100" value="85" aria-label="音量"></label>
+      <button id="full" type="button" aria-label="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </div>
+  </div>
+</nav>
+
+<div id="loading" role="status"><span id="loadingText">ピアノを準備しています</span><b><i id="loadingBar"></i></b></div>
+<div id="toast" role="alert"></div>
+<div id="drop" aria-hidden="true">ここで離すと演奏します</div>
+<script src="./script.js"></script>
+</body>
+</html>
