@@ -64,10 +64,13 @@
 
 <!-- 練習中の操作 -->
 <div id="practiceBar" role="group" aria-label="練習の設定">
-  <div id="hands" class="seg" role="group" aria-label="弾く手">
-    <button type="button" data-hand="2" aria-pressed="true">両手</button>
-    <button type="button" data-hand="1" aria-pressed="false">右手</button>
-    <button type="button" data-hand="0" aria-pressed="false">左手</button>
+  <div class="row">
+    <div id="hands" class="seg" role="group" aria-label="弾く手">
+      <button type="button" data-hand="2" aria-pressed="true">両手</button>
+      <button type="button" data-hand="1" aria-pressed="false">右手</button>
+      <button type="button" data-hand="0" aria-pressed="false">左手</button>
+    </div>
+    <button type="button" class="keySize">鍵：ふつう</button>
   </div>
   <div class="loop" role="group" aria-label="くり返す区間">
     <span>くり返し</span>
@@ -76,6 +79,10 @@
     <button id="loopOff" type="button" disabled>解除</button>
   </div>
 </div>
+
+<!-- 練習中、画面の外に弾く音がある時の矢印 -->
+<button id="moreL" class="more" type="button" aria-label="左の鍵盤を見る">◀ こっちにも</button>
+<button id="moreR" class="more" type="button" aria-label="右の鍵盤を見る">こっちにも ▶</button>
 
 <!-- 再生中の操作 -->
 <nav id="controls" aria-label="再生の操作">
@@ -95,6 +102,7 @@
       <button id="octDown" type="button" class="text">低い音へ</button>
       <button id="pedal" type="button" class="text" aria-pressed="false">ペダル</button>
       <button id="octUp" type="button" class="text">高い音へ</button>
+      <button type="button" class="keySize text">鍵：ふつう</button>
     </div>
     <div class="side">
       <button id="practice" type="button" class="text" aria-pressed="false">練習</button>

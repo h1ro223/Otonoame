@@ -39,13 +39,15 @@ const settings = {
   edge: false, // 音符の枠を強調
   expr: true,  // 開いた楽譜にペダルと抑揚を補う
   space: false, // 立体音響（イヤホン向け）
+  keys: 0,     // スマホの鍵の幅（0=ふつう 1=太い 2=全体）
   load() {
     try {
       const s = JSON.parse(localStorage.getItem('otonoame'));
       if (s && typeof s === 'object') for (const k of ['hq', 'edge', 'expr', 'space']) if (typeof s[k] === 'boolean') this[k] = s[k];
+      if (s && [0, 1, 2].includes(s.keys)) this.keys = s.keys;
     } catch (e) {}
   },
-  save() { try { localStorage.setItem('otonoame', JSON.stringify({ hq: this.hq, edge: this.edge, expr: this.expr, space: this.space })); } catch (e) {} }
+  save() { try { localStorage.setItem('otonoame', JSON.stringify({ hq: this.hq, edge: this.edge, expr: this.expr, space: this.space, keys: this.keys })); } catch (e) {} }
 };
 settings.load();
 
@@ -527,6 +529,9 @@ function firstIndex(notes, t) { // t 以降で最初に始まる音
 /* ============================= 3. 音 ============================= */
 const IS_TOUCH = matchMedia('(pointer:coarse)').matches;
 const IS_PHONE = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700;
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+// 音割れ防止：0.8までは素通し、それより大きい山だけをなめらかに丸めて、1を超えないようにする（入力は半分にして通す）
+const SOFT_CURVE = Float32Array.from({ length: 2049 }, (_, i) => { const x = (i / 1024 - 1) * 2, a = Math.abs(x); return a < 0.8 ? x : Math.sign(x) * (0.8 + 0.19 * Math.tanh((a - 0.8) / 0.19)); });
 const SAMPLE_NOTES = [];
 for (let n = 21; n <= 108; n += 3) SAMPLE_NOTES.push(n); // 短3度ごとに録音されている
 const NOTE_NAMES = ['C', 'C%23', 'D', 'D%23', 'E', 'F', 'F%23', 'G', 'G%23', 'A', 'A%23', 'B'];
@@ -538,7 +543,7 @@ const SPACE_FIX = [-4.2, -5.4, -5.6, -5.2, -5.7, -5.8, -4.2, -5.4, -4.8, -6.7, -
 const CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
 
 const audio = {
-  ctx: null, master: null, bus: null, buffers: {}, level: {}, voices: new Set(), ready: null, loaded: 0, volume: 0.85, base: false, job: 0,
+  ctx: null, master: null, bus: null, buffers: {}, level: {}, voices: new Set(), ready: null, loaded: 0, volume: 0.85, base: false, job: 0, stale: false,
 
   layers() { return settings.hq ? (IS_PHONE ? LAYERS_THREE : LAYERS_ALL) : (IS_PHONE ? LAYERS_ONE : LAYERS_THREE); },
 
@@ -556,8 +561,30 @@ const audio = {
     hall.buffer = this.makeHall();
     this.bus.connect(dry).connect(limit);
     this.bus.connect(hall).connect(wet).connect(limit);
-    limit.connect(this.master).connect(ctx.destination);
+    const half = ctx.createGain(), soft = ctx.createWaveShaper();
+    half.gain.value = 0.5; soft.curve = SOFT_CURVE;
+    limit.connect(this.master).connect(half).connect(soft).connect(ctx.destination);
+    ctx.onstatechange = () => { if (ctx === this.ctx && ctx.state === 'interrupted') this.stale = true; }; // 電話や別アプリに音を取られた
     this.wet = wet; this.wetOut = limit; this.seats = null; this.echoOn = false; this.applySpace();
+  },
+
+  /** 画面を触るたびに呼ぶ。止まった音の仕組みを起こす */
+  wake() {
+    if (!this.ctx) return;
+    if (this.stale && !$('loading').classList.contains('show')) this.rebuild();
+    else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  },
+  // iPhoneは、別のアプリから戻ると「動いているのに音が出ない」状態になるので、作り直す（録音は読み込み直さない）
+  rebuild() {
+    this.stale = false;
+    const old = this.ctx, at = player.sounding ? player.time() : null; // 時刻は、古い時計で先に読む
+    input.clear(); this.voices.clear(); this.ctx = null; this.init();
+    this.ctx.resume().catch(() => {});
+    if (at !== null) {
+      player.baseSong = at; player.baseClock = player.clock(); player.cursor = firstIndex(player.song.notes, at);
+      view.resetNotes(); player.schedule();
+    }
+    old.close().catch(() => {});
   },
 
   /* 立体音響：鍵盤を目の前に弧の形に置いて、弾く人の位置から聞こえるようにする（HRTF）。
@@ -725,7 +752,7 @@ const audio = {
     if (this.voices.size > max) {
       let worst = null, score = 1e9;
       for (const v of this.voices) { const s = v.vel - (ctx.currentTime - v.when) * 14; if (s < score) { score = s; worst = v; } }
-      if (worst) this.kill(worst, 0.03);
+      if (worst) this.kill(worst, 0.05); // ぶつっと切れないように、少し長めに消す
     }
     return voice;
   },
@@ -893,7 +920,8 @@ const input = {
     const next = clamp(this.base + d * 12, 24, view.maxBase || 72);
     if (next === this.base) return;
     for (const s of [...this.from.keys()]) this.release(s);
-    this.base = next; view.resize(true);
+    this.base = next;
+    if (view.zoom) view.goal = view.offOf(next); else view.resize(true); // 指の時は、すっと横に動かす
   },
 
   init() {
@@ -991,7 +1019,7 @@ const SHADERS = {
     o=vec4(c,1); }`,
 
   /* --- 鍵盤 --- */
-  keys: `in vec2 uv; out vec4 o; uniform sampler2D uKeys,uLight,uRefl; uniform vec2 uRes; uniform float uTop,uKbH,uStrip,uW,uCount,uPx; uniform vec3 uTint;
+  keys: `in vec2 uv; out vec4 o; uniform sampler2D uKeys,uLight,uRefl; uniform vec2 uRes; uniform float uTop,uKbH,uStrip,uW,uCount,uPx,uOff; uniform vec3 uTint;
     float rbox(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
     vec3 mirror(float x,float dy,float lod){ vec2 u=vec2(x/uRes.x,1.-(uTop-dy)/uRes.y); return textureLod(uRefl,u,0.).rgb; }
     void main(){
@@ -1005,7 +1033,7 @@ const SHADERS = {
         float felt=smoothstep(.66,.74,t); vec3 fc=vec3(.16,.012,.018)*(.16+dot(near,vec3(.5))+dot(wide,vec3(.35)))+vec3(.1,.01,.012)*near;
         c=mix(c,fc*(1.-.55*smoothstep(.8,1.,t)),felt);
       } else if(ky<uKbH){
-        float w=uW, i=floor(p.x/w), fx=p.x-(i+.5)*w; i=clamp(i,0.,uCount-1.);
+        float w=uW, sx=p.x+uOff, i=floor(sx/w), fx=sx-(i+.5)*w; i=clamp(i,0.,uCount-1.);
         vec4 K=texelFetch(uKeys,ivec2(int(i),0),0);
         vec4 KL=texelFetch(uKeys,ivec2(max(int(i)-1,0),0),0), KR=texelFetch(uKeys,ivec2(min(int(i)+1,int(uCount)-1),0),0);
         float lip=uKbH*.055, L=uKbH-lip-uPx*1.5+K.a*uKbH*.014, gap=max(w*.022,.55*uPx), rad=min(w*.13,4.*uPx);
@@ -1033,7 +1061,7 @@ const SHADERS = {
           int b=int(i)+k; if(b>int(uCount)) continue;
           vec4 G=texelFetch(uKeys,ivec2(b,2),0); if(G.x<.5) continue;
           vec4 B=texelFetch(uKeys,ivec2(b,1),0);
-          float cx=(float(b)+G.y)*w, hw=G.z*w*.5, bl=uKbH*.635, x=p.x-cx, pr=B.a;
+          float cx=(float(b)+G.y)*w, hw=G.z*w*.5, bl=uKbH*.635, x=sx-cx, pr=B.a;
           float sh=rbox(vec2(x-w*.10*(1.-pr*.55),ky-bl*.5-uKbH*(.022-.012*pr)+20.*uPx),vec2(hw,bl*.5+20.*uPx),w*.1);
           c*=mix(1.,.24,smoothstep(w*.20,-w*.10,sh)*(1.-.25*pr));
           float bd=rbox(vec2(x,ky-bl*.5+20.*uPx),vec2(hw,bl*.5+20.*uPx),w*.07);
@@ -1190,7 +1218,7 @@ const view = {
     this.lo = 21; this.hi = 108;
     const free = ui.mode === 'free', prac = player.prac.on && !player.demo, small = cw < 760 || IS_TOUCH;
     const octaves = cw < 600 ? 2 : cw < 1100 ? 3 : 7; // 自由に弾く時、指で押せる太さになるように範囲をしぼる
-    this.partial = free && small && octaves < 7; this.maxBase = this.partial ? 108 - octaves * 12 : 72;
+    this.partial = free && small && !IS_TOUCH && octaves < 7; this.maxBase = this.partial ? 108 - octaves * 12 : 72;
     if (this.partial) { input.base = Math.min(input.base, this.maxBase); this.lo = input.base; this.hi = this.lo + octaves * 12; }
     else if (!free && song && (cw < 760 || prac && small)) {
       let lo = song.lo, hi = song.hi;
@@ -1202,7 +1230,16 @@ const view = {
     }
     let k = 0; this.whiteIndex = [];
     for (let n = this.lo; n <= this.hi; n++) { this.whiteIndex[n] = k; if (!isBlack(n)) k++; }
-    this.whites = k; this.w = this.W / k;
+    this.whites = k;
+    const oldW = this.w, oldGoal = this.goal || 0; // 画質の自動調整や画面の回転でも、見ている場所は変えない
+    // 指で弾く時は、鍵を押せる太さにして、入りきらない分は横に動かす
+    const wide = cw < 600 ? [14, 9] : cw < 1100 ? [22, 15] : [29, 22], shown = wide[settings.keys === 1 ? 1 : 0];
+    this.zoom = IS_TOUCH && (free || prac && settings.keys !== 2) && k > shown;
+    this.w = this.W / (this.zoom ? shown : k); this.maxOff = this.zoom ? k * this.w - this.W : 0;
+    if (this.zoom && free) {
+      let m = 24; while (m < 96 && this.whiteIndex[m] < k - shown) m += 12;
+      this.maxBase = m; input.base = Math.min(input.base, m);
+    }
     const cs = getComputedStyle(document.documentElement), sb = parseFloat(cs.getPropertyValue('--sbpx')) || 0;
     const portrait = cw < 760 && ch > cw, slip = (portrait ? 142 : ch < 480 ? 74 : 92) + sb;
     let kb = this.w / this.css * 6.4;
@@ -1210,13 +1247,60 @@ const view = {
     this.kbH = Math.round(kb * this.css); this.strip = Math.round(Math.max(7, kb * 0.06) * this.css);
     this.top = Math.round(this.H - (slip * this.css) - this.kbH - this.strip);
     const off = { 1: -0.09, 3: 0.09, 6: -0.13, 8: 0, 10: 0.13 }, d = this.keysData; d.fill(0);
-    this.kx = []; this.kw = [];
+    this.kx = []; this.kw = []; this.ax = []; // ax = 横に動かす前の位置
     for (let n = this.lo; n <= this.hi; n++) {
       const i = this.whiteIndex[n];
       if (isBlack(n)) { const o = off[n % 12] || 0, j = (2 * 64 + i) * 4; d[j] = 1; d[j + 1] = o; d[j + 2] = 0.58; this.kx[n] = (i + o) * this.w; this.kw[n] = this.w * 0.58; }
       else { this.kx[n] = (i + 0.5) * this.w; this.kw[n] = this.w * 0.9; }
+      this.ax[n] = this.kx[n];
     }
+    this.goal = !this.zoom ? 0 : free ? this.offOf(input.base) : clamp(oldW ? oldGoal * this.w / oldW : 0, 0, this.maxOff); this.off = 0;
+    this.follow(0, true);
+    for (const id of ['moreL', 'moreR']) $(id).style.top = this.top / this.css - 50 + 'px';
     ui.placeLabels();
+  },
+  offOf(base) { return base <= 24 ? 0 : clamp(this.whiteIndex[base] * this.w, 0, this.maxOff); },
+  setOff(off) { this.off = off; for (let n = this.lo; n <= this.hi; n++) this.kx[n] = this.ax[n] - off; },
+  practising() { return ui.mode !== 'free' && player.prac.on && !player.demo && player.step < player.steps.length; },
+  // 次に弾く音が画面に入るように、鍵盤を横へ動かす
+  follow(dt, snap) {
+    const on = this.zoom && this.practising();
+    const rest = on ? player.steps[player.step].notes.filter(x => !x.hit) : [];
+    if (on && this.hold !== player.steps[player.step] && rest.length) this.aim(rest);
+    if (this.zoom) {
+      // 指で押している間は動かさない（押した鍵がずれないように）
+      if (snap) this.setOff(this.goal);
+      else if (Math.abs(this.goal - this.off) > 0.5 && ![...input.from.keys()].some(s => s[0] === 'p')) this.setOff(this.off + (this.goal - this.off) * (1 - Math.exp(-dt * 7)));
+    }
+    // 画面の外にも弾く音がある時は、矢印を出す
+    $('moreL').classList.toggle('show', on && rest.some(x => this.kx[x.n] < 0));
+    $('moreR').classList.toggle('show', on && rest.some(x => this.kx[x.n] > this.W));
+  },
+  extent(notes) { return [Math.min(...notes.map(x => this.ax[x.n])) - this.w / 2, Math.max(...notes.map(x => this.ax[x.n])) + this.w / 2]; },
+  aim(rest) {
+    this.hold = null;
+    let [a, b] = this.extent(rest);
+    if (a >= this.goal - 1 && b <= this.goal + this.W + 1) return; // 今の場所で届くなら動かさない
+    const room = this.W - this.w * 0.3;
+    if (b - a > room) { // 両手が離れすぎて入らない時は、右手から
+      const right = rest.filter(x => x.hand === 1); [a, b] = this.extent(right.length ? right : rest);
+    } else { // このあと弾く音も、入る分は一緒に見せて、何度も動かないようにする
+      const steps = player.steps, t = steps[player.step].t;
+      for (let j = player.step + 1; j < steps.length && steps[j].t - t < 4; j++) {
+        const [c, d] = this.extent(steps[j].notes);
+        if (Math.max(b, d) - Math.min(a, c) > room) break;
+        a = Math.min(a, c); b = Math.max(b, d);
+      }
+    }
+    this.goal = clamp((a + b) / 2 - this.W / 2, 0, this.maxOff);
+  },
+  /** 矢印を押した時。side は -1=左 1=右 */
+  peek(side) {
+    if (!this.zoom || !this.practising()) return;
+    const out = player.steps[player.step].notes.filter(x => !x.hit && (side < 0 ? this.kx[x.n] < 0 : this.kx[x.n] > this.W));
+    if (!out.length) return;
+    const [a, b] = this.extent(out);
+    this.hold = player.steps[player.step]; this.goal = clamp((a + b) / 2 - this.W / 2, 0, this.maxOff);
   },
   /** 画面の座標 → 鍵。{ n, vel } か、鍵盤の外なら null */
   keyAt(cx, cy) {
@@ -1224,7 +1308,7 @@ const view = {
     if (y < -this.strip || y > this.kbH) return null;
     let n = 0;
     if (y < this.kbH * 0.635) for (let k = this.lo; k <= this.hi; k++) if (isBlack(k) && Math.abs(x - this.kx[k]) < this.kw[k] * 0.56) n = k;
-    if (!n) { const i = clamp(Math.floor(x / this.w), 0, this.whites - 1); for (let k = this.lo; k <= this.hi; k++) if (!isBlack(k) && this.whiteIndex[k] === i) n = k; }
+    if (!n) { const i = clamp(Math.floor((x + this.off) / this.w), 0, this.whites - 1); for (let k = this.lo; k <= this.hi; k++) if (!isBlack(k) && this.whiteIndex[k] === i) n = k; }
     const deep = clamp(y / (this.kbH * (isBlack(n) ? 0.635 : 1)), 0, 1);
     return { n, vel: Math.round(mix(52, 100, deep)) };
   },
@@ -1346,6 +1430,7 @@ const view = {
     const real = (now - this.last) / 1000 || 0.016; this.last = now;
     const dt = forcedDt || clamp(real, 0.001, 0.05); this.time += dt;
     const gl = this.gl, song = player.song, T = player.viewTime(), s = this.css, px = this.px, top = this.top;
+    this.follow(dt);
     const moving = player.sounding || player.demo, speed = top / CONFIG.fallSeconds, c = [0, 0, 0];
     this.dotsBuf.n = 0;
 
@@ -1435,7 +1520,7 @@ const view = {
     this.full('down', mips[1], { uSrc: mips[0], uTexel: [1 / mips[0].w, 1 / mips[0].h], uFirst: 0 });
     if (mips[2]) this.full('down', mips[2], { uSrc: mips[1], uTexel: [1 / mips[1].w, 1 / mips[1].h], uFirst: 0 });
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, this.W, this.H - top);
-    this.full('keys', scene, { uKeys: this.keysTex, uLight: this.lightTex, uRefl: mips[2] || mips[1], uRes: res, uTop: top, uKbH: this.kbH, uStrip: this.strip, uW: this.w, uCount: this.whites, uPx: px, uTint: tint });
+    this.full('keys', scene, { uKeys: this.keysTex, uLight: this.lightTex, uRefl: mips[2] || mips[1], uRes: res, uTop: top, uKbH: this.kbH, uStrip: this.strip, uW: this.w, uCount: this.whites, uOff: this.off, uPx: px, uTint: tint });
     // 火花の光は鍵盤の手前にも少しかかる
     gl.disable(gl.SCISSOR_TEST);
 
@@ -1489,6 +1574,13 @@ const ui = {
     $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) this.playFile(f); };
     if (IS_TOUCH) $('file').removeAttribute('accept'); // iPhoneでは、楽譜ファイルが灰色になって選べなくなるのを防ぐ
     $('freePlay').onclick = () => this.freePlay();
+    for (const b of document.querySelectorAll('.keySize')) b.onclick = () => {
+      settings.keys = this.mode === 'free' ? (settings.keys === 1 ? 0 : 1) : (settings.keys + 1) % 3;
+      settings.save(); input.clear(); view.resize(true); this.showKeySize();
+    };
+    $('moreL').onclick = () => view.peek(-1); $('moreR').onclick = () => view.peek(1);
+    // 別のアプリやタブから戻った時に、音を起こし直す
+    for (const t of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(t, () => audio.wake(), true);
     $('practice').onclick = () => this.practice(!player.prac.on);
     for (const b of $('hands').children) b.onclick = () => { player.setPractice({ hand: +b.dataset.hand }); view.resize(true); this.showPractice(); };
     $('loopA').onclick = () => {
@@ -1568,7 +1660,10 @@ const ui = {
     const relayout = () => { this.safeArea(); view.resize(true); };
     addEventListener('resize', relayout); addEventListener('orientationchange', () => setTimeout(relayout, 300));
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) { view.resetNotes(); if (player.sounding) { if (audio.ctx.state !== 'running') audio.ctx.resume(); this.keepScreenOn(); } }
+      if (document.hidden) { if (IS_IOS && audio.ctx) audio.stale = true; return; } // 戻って最初に触った時に、作り直す
+      view.resetNotes(); if (player.sounding) { if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); this.keepScreenOn(); }
+      const ctx = audio.ctx, t = ctx && ctx.currentTime; // 音の時計が進んでいなければ、次に触った時に作り直す
+      if (ctx) setTimeout(() => { if (ctx === audio.ctx && (ctx.state !== 'running' || ctx.currentTime === t)) audio.stale = true; }, 600);
     });
   },
   safeArea() { // iPhoneの下の余白を、映像側にも伝える
@@ -1656,7 +1751,12 @@ const ui = {
     player.setPractice({ on, a: null, b: null }); view.resize(true); this.showPractice();
     if (on) { body.classList.remove('nolabels'); this.toast(IS_TOUCH ? '光った鍵を押すと、曲が進みます。' : '光った鍵を押すと、曲が進みます。キーボードで弾く時は、鍵盤に出ている文字を押してください。'); }
   },
+  showKeySize() {
+    const level = this.mode === 'free' && settings.keys === 2 ? 0 : settings.keys;
+    for (const b of document.querySelectorAll('.keySize')) b.textContent = '鍵：' + ['ふつう', '太い', '全体'][level];
+  },
   showPractice() {
+    this.showKeySize();
     const P = player.prac, on = P.on, d = player.song ? player.song.duration : 0, mark = $('loopMark');
     body.classList.toggle('practising', on); $('practice').setAttribute('aria-pressed', on);
     for (const b of $('hands').children) b.setAttribute('aria-pressed', +b.dataset.hand === P.hand);
