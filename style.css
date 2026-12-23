@@ -121,6 +121,14 @@ body.playing.practising #practiceBar{display:flex}
 body.playing.practising.idle #practiceBar{opacity:.35}
 #practiceBar div{display:flex;align-items:center;gap:2px}
 #practiceBar span{color:var(--soft);margin-right:4px}
+#practiceBar .row{gap:12px}
+#practiceBar .keySize,.keysTools .keySize{display:none;white-space:nowrap}
+@media (pointer:coarse){#practiceBar .keySize,.keysTools .keySize{display:inline-block}}
+.more{position:fixed;display:none;min-height:40px;padding:0 14px;border:1px solid var(--light);border-radius:20px;background:rgba(5,6,10,.85);color:var(--light);font-size:13px}
+.more.show{display:block}
+#moreL{left:calc(8px + var(--sl))}
+#moreR{right:calc(8px + var(--sr))}
+body:not(.practising) .more{display:none}
 #practiceBar button{min-width:44px;height:44px;padding:0 12px;border-radius:22px;transition:color .2s,background .2s}
 #practiceBar button[aria-pressed=true]{color:var(--light);background:rgba(255,255,255,.1)}
 #practiceBar button:disabled{opacity:.35;cursor:default}
