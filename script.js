@@ -37,13 +37,14 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 const settings = {
   hq: false,   // 高音質（強弱の段階を増やす）
   edge: false, // 音符の枠を強調
+  expr: true,  // 開いた楽譜にペダルと抑揚を補う
   load() {
     try {
       const s = JSON.parse(localStorage.getItem('otonoame'));
-      if (s && typeof s === 'object') for (const k of ['hq', 'edge']) if (typeof s[k] === 'boolean') this[k] = s[k];
+      if (s && typeof s === 'object') for (const k of ['hq', 'edge', 'expr']) if (typeof s[k] === 'boolean') this[k] = s[k];
     } catch (e) {}
   },
-  save() { try { localStorage.setItem('otonoame', JSON.stringify({ hq: this.hq, edge: this.edge })); } catch (e) {} }
+  save() { try { localStorage.setItem('otonoame', JSON.stringify({ hq: this.hq, edge: this.edge, expr: this.expr })); } catch (e) {} }
 };
 settings.load();
 
@@ -133,7 +134,7 @@ function parseMidi(buffer) {
 
 /** 読み取った音を、演奏と映像で使う形に整える（MIDI・楽譜で共通） */
 function finishSong(groups, pedal) {
-  const notes = groups.flat().sort((a, b) => a.t - b.t || a.n - b.n);
+  let notes = groups.flat().sort((a, b) => a.t - b.t || a.n - b.n);
   if (!notes.length) throw new Error('empty');
   // 右手・左手の色分け。パートが分かれていればそれを使い、なければ音の高さで分ける
   const avg = g => g.reduce((s, x) => s + x.n, 0) / g.length;
@@ -142,6 +143,13 @@ function finishSong(groups, pedal) {
     const m = big.map(avg), split = (Math.max(...m) + Math.min(...m)) / 2;
     for (const g of groups) { const h = avg(g) >= split ? 1 : 0; for (const x of g) x.hand = h; }
   } else for (const x of notes) x.hand = x.n >= 60 ? 1 : 0;
+  // 同じ鍵が同時に2つ書かれている時（声部の重なりなど）は、長い方にまとめる
+  const same = {};
+  notes = notes.filter(x => {
+    const p = same[x.n];
+    if (p && x.t - p.t < 0.03) { p.end = Math.max(p.end, x.end); p.v = Math.max(p.v, x.v); return false; }
+    same[x.n] = x; return true;
+  });
   // 音の強さをそろえる（ファイルによって全体の大きさが違うため）
   const vs = notes.map(x => x.v).sort((a, b) => a - b);
   const k = clamp(92 / vs[Math.floor(vs.length * 0.95)], 0.8, 1.6);
@@ -172,7 +180,102 @@ function finishSong(groups, pedal) {
   for (const x of notes) {
     duration = Math.max(duration, x.end); lo = Math.min(lo, x.n); hi = Math.max(hi, x.n); longest = Math.max(longest, x.end - x.t);
   }
-  return { notes, duration, lo, hi, longest };
+  return { notes, duration, lo, hi, longest, pedaled: Object.values(pedal).some(a => a.length > 0) };
+}
+
+/* ---- ペダルと抑揚を補う（自分で開いた曲だけ） ----
+   読むための楽譜には、ペダルや強弱が書かれていないことが多く、そのまま鳴らすと単調になる。
+   もとの値は v0 / off0、補った値は v1 / off1 に入れて、設定でいつでも切り替えられるようにする */
+function prepareExpression(song) {
+  const notes = song.notes, onsets = [];
+  for (const x of notes) {
+    x.v0 = x.v1 = x.v; x.off0 = x.off1 = x.off;
+    const last = onsets[onsets.length - 1];
+    if (last && x.t - last.t < 0.03) last.notes.push(x); else onsets.push({ t: x.t, notes: [x] });
+  }
+  const added = { pedal: false, touch: false };
+  if (!song.pedaled) added.pedal = autoPedal(song, onsets);
+  if (isFlatPlaying(onsets, notes)) { autoTouch(notes, onsets); added.touch = true; }
+  song.added = added;
+}
+
+function useExpression(song) {
+  if (!song || !song.added) return;
+  for (const x of song.notes) { x.v = settings.expr ? x.v1 : x.v0; x.off = settings.expr ? x.off1 : x.off0; }
+}
+
+/** 同時に鳴る音の強さがそろいきっていたら、人の演奏ではなく楽譜そのままのデータ */
+function isFlatPlaying(onsets, notes) {
+  let chords = 0, same = 0;
+  for (const o of onsets) for (const hand of [0, 1]) {
+    const g = o.notes.filter(x => x.hand === hand); if (g.length < 2) continue;
+    chords++; if (g.every(x => Math.abs(x.v - g[0].v) < 0.5)) same++;
+  }
+  return chords >= 8 ? same / chords > 0.9 : new Set(notes.map(x => Math.round(x.v))).size <= 6;
+}
+
+/** 左手の和音が変わるところで、ペダルを踏みかえる */
+function autoPedal(song, onsets) {
+  const parts = []; let cur = null;
+  for (const o of onsets) {
+    const left = o.notes.filter(x => x.hand === 0 || x.n < 55);
+    const low = left.length ? Math.min(...left.map(x => x.n)) : null;
+    let change = !cur;
+    if (cur) {
+      const age = o.t - cur.t, all = new Set([...cur.pcs, ...o.notes.map(x => x.n % 12)]);
+      const clash = left.some(x => !cur.pcs.has(x.n % 12) && (cur.pcs.has((x.n + 1) % 12) || cur.pcs.has((x.n + 11) % 12)));
+      const newBass = low !== null && low < cur.bass && low % 12 !== cur.bass % 12;
+      change = age > 2.8 || age > 0.22 && (clash || newBass || all.size > 5);
+    }
+    if (change) parts.push(cur = { t: o.t, pcs: new Set(), bass: 128, onsets: [] });
+    for (const x of o.notes) cur.pcs.add(x.n % 12);
+    if (low !== null) cur.bass = Math.min(cur.bass, low);
+    cur.onsets.push(o);
+  }
+  // 歯切れよく切る所（スタッカートなど）では踏まない。そのために、同じ手の次の音までの間を調べる
+  const next = [null, null], short = new Set();
+  for (let i = onsets.length - 1; i >= 0; i--) {
+    for (const x of onsets[i].notes) if (next[x.hand] !== null && x.end - x.t < 0.55 * (next[x.hand] - x.t)) short.add(x);
+    for (const x of onsets[i].notes) next[x.hand] = onsets[i].t;
+  }
+  const sameNext = new Map(), limit = new Map(); // 同じ鍵を弾き直すまでしか響かない
+  for (let i = song.notes.length - 1; i >= 0; i--) { const x = song.notes[i]; if (sameNext.has(x.n)) limit.set(x, sameNext.get(x.n)); sameNext.set(x.n, x.t); }
+  let used = false;
+  parts.forEach((part, i) => {
+    const all = part.onsets.flatMap(o => o.notes);
+    if (all.filter(x => short.has(x)).length > all.length / 2) return;
+    const up = i + 1 < parts.length ? parts[i + 1].t - 0.02 : song.duration + 1.5;
+    for (const x of all) {
+      const off = Math.min(up, limit.has(x) ? limit.get(x) : Infinity);
+      if (off > x.off1 + 0.01) { x.off1 = off; used = true; }
+    }
+  });
+  return used;
+}
+
+/** 抑揚：メロディ（右手のいちばん上の音）を前に出し、伴奏は控えめに。フレーズの中ほどをふくらませる */
+function autoTouch(notes, onsets) {
+  const mean = notes.reduce((s, x) => s + x.v, 0) / notes.length;
+  const spread = Math.sqrt(notes.reduce((s, x) => s + (x.v - mean) ** 2, 0) / notes.length);
+  const base = spread < 4 ? -13 : 0; // 強弱が何も書かれていない曲は、全体を少しやわらかく
+  const melody = [];
+  for (const o of onsets) { let top = null; for (const x of o.notes) if (x.hand === 1 && (!top || x.n > top.n)) top = x; if (top) melody.push(top); }
+  const avg = melody.reduce((s, x) => s + x.n, 0) / (melody.length || 1);
+  const phrases = []; let from = null, end = 0; // 長い休みか、8秒で区切る
+  for (const x of melody) {
+    if (from === null || x.t - end > 0.4 || x.t - from > 8) phrases.push({ a: x.t, b: x.end });
+    from = phrases[phrases.length - 1].a; end = x.end; phrases[phrases.length - 1].b = x.end;
+  }
+  const lead = new Set(melody); let k = 0;
+  for (const o of onsets) {
+    while (k + 1 < phrases.length && phrases[k + 1].a <= o.t) k++;
+    const f = phrases[k], arc = f ? 7 * Math.sin(Math.PI * clamp((o.t - f.a) / Math.max(0.5, f.b - f.a), 0, 1)) - 3 : 0;
+    const bass = Math.min(...o.notes.filter(x => x.hand === 0).map(x => x.n));
+    for (const x of o.notes) {
+      const d = lead.has(x) ? 8 + clamp((x.n - avg) * 0.35, -7, 8) : x.hand === 1 ? -7 : x.n === bass ? -4 : -12;
+      x.v1 = clamp(x.v + base + arc + d, 22, 118);
+    }
+  }
 }
 
 /* ---- 楽譜（MusicXML）の読み取り ---- */
@@ -1341,9 +1444,9 @@ const ui = {
     for (const b of document.querySelectorAll('.openSettings')) b.onclick = () => this.openSettings(true);
     $('closeSettings').onclick = () => this.openSettings(false);
     $('settings').onclick = e => { if (e.target === $('settings')) this.openSettings(false); };
-    for (const [id, key] of [['setHq', 'hq'], ['setEdge', 'edge']]) {
+    for (const [id, key] of [['setHq', 'hq'], ['setEdge', 'edge'], ['setExpr', 'expr']]) {
       const b = $(id); b.setAttribute('aria-checked', settings[key]);
-      b.onclick = () => { settings[key] = !settings[key]; b.setAttribute('aria-checked', settings[key]); settings.save(); if (key === 'hq') audio.syncLayers(); };
+      b.onclick = () => { settings[key] = !settings[key]; b.setAttribute('aria-checked', settings[key]); settings.save(); if (key === 'hq') audio.syncLayers(); if (key === 'expr') useExpression(player.song); };
     }
     input.init();
     $('toLibrary').onclick = () => this.library();
@@ -1441,6 +1544,9 @@ const ui = {
       }[e.message] || 'このファイルは読み込めませんでした。MIDI（.mid）か楽譜（.musicxml / .mxl）を選んでください。');
       return;
     }
+    prepareExpression(song); useExpression(song);
+    const added = [song.added.pedal && 'ペダル', song.added.touch && '抑揚'].filter(Boolean).join('と');
+    if (settings.expr && added) this.toast(`この曲には${added}の指定が足りないので、自動で付けました。「設定」で切れます。`);
     this.begin(song, { title: song.title || f.name.replace(/\.[^.]+$/, ''), composer: song.composer || '', theme: view.theme }, -1);
   },
   async begin(song, meta, index) {
