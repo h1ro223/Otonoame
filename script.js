@@ -785,7 +785,8 @@ const player = {
     return this.steps[this.step].notes.filter(x => !x.hit);
   },
   /** 弾いた音を判定する。正解ならその音符、間違いなら false、判定しない時は null。
-      loose：パソコンのキーは数が足りないので、オクターブ違いでも正解にする */
+      loose：パソコンのキーは数が足りないので、オクターブ違いでも正解にする。
+      'far'（MIDIキーボード）は、61鍵で届かない音（ド2〜ド7の外）だけ、オクターブ違いを認める */
   judge(n, loose) {
     if (!this.prac.on || !this.sounding) return null;
     const now = this.time();
@@ -793,9 +794,15 @@ const player = {
     if (!cur || cur.t > now + 0.3 * this.rate) return false;
     const left = cur.notes.filter(x => !x.hit);
     let hit = left.find(x => x.n === n);
-    if (!hit && loose) hit = left.filter(x => (x.n - n) % 12 === 0).sort((a, b) => Math.abs(a.n - n) - Math.abs(b.n - n))[0];
+    const far = x => x.n < 36 || x.n > 96;
+    if (!hit && loose) hit = left.filter(x => (x.n - n) % 12 === 0 && (loose !== 'far' || far(x))).sort((a, b) => Math.abs(a.n - n) - Math.abs(b.n - n))[0];
     if (!hit) return false;
-    for (const x of left) if (x.n === hit.n) x.hit = true;
+    for (const x of left) {
+      if (x.n === hit.n) x.hit = true;
+      else if (loose === 'far' && far(x) && (x.n - hit.n) % 12 === 0) { // 届かない側の音も一緒に鳴らして、弾いたことにする
+        x.hit = true; audio.play(x.n, x.v, audio.ctx.currentTime, (x.off - x.t) / this.rate);
+      }
+    }
     if (cur.notes.every(x => x.hit)) { this.step++; this.baseSong = now; this.baseClock = this.clock(); this.schedule(); }
     return hit;
   }
@@ -899,7 +906,7 @@ const input = {
   },
   midiMessage(d, port) {
     const kind = d[0] & 0xf0, src = 'm' + port + '_' + d[1];
-    if (kind === 0x90 && d[2] > 0) { body.classList.add('nolabels'); this.press(src, d[1], d[2]); }
+    if (kind === 0x90 && d[2] > 0) { body.classList.add('nolabels'); this.press(src, d[1], d[2], 'far'); }
     else if (kind === 0x80 || kind === 0x90) this.release(src);
     else if (kind === 0xb0 && d[1] === 64 && body.classList.contains('playing')) this.pedal(d[2] >= 64);
   }
