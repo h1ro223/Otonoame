@@ -24,13 +24,16 @@
   <p id="openingComposer"></p>
 </div>
 
-<!-- 曲えらび -->
+<!-- 曲選択 -->
 <main id="library">
   <div class="sheet">
     <header class="masthead">
       <h1>音の雨</h1>
       <p>光が降る、グランドピアノ。</p>
-      <button type="button" class="openSettings">設定</button>
+      <div class="tools">
+        <button id="update" type="button" aria-label="最新版に更新">更新</button>
+        <button type="button" class="openSettings">設定</button>
+      </div>
     </header>
     <div class="toolbar">
       <div id="tabs" role="group" aria-label="曲の種類">
@@ -92,15 +95,16 @@
     <span id="total">0:00</span>
   </div>
   <div class="buttons">
-    <button id="toLibrary" type="button" class="text">曲えらび</button>
+    <div class="lead">
+      <button id="toLibrary" type="button" class="text">曲選択</button>
+      <button id="practice" type="button" class="text" aria-pressed="false">練習</button>
+    </div>
     <div class="transport">
-      <button class="skip" type="button" data-skip="-10" aria-label="10秒戻る"><svg viewBox="0 0 24 24"><path d="M12 4.5a8 8 0 1 1-8 8"/><path d="M13 2l-2.8 2.5L13 7"/><text x="12" y="15.6">10</text></svg></button>
       <button class="skip" type="button" data-skip="-5" aria-label="5秒戻る"><svg viewBox="0 0 24 24"><path d="M12 4.5a8 8 0 1 1-8 8"/><path d="M13 2l-2.8 2.5L13 7"/><text x="12" y="15.6">5</text></svg></button>
       <button id="prev" type="button" aria-label="前の曲"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button>
       <button id="play" type="button" aria-label="再生"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 4.5v15L20 12z"/><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
       <button id="next" type="button" aria-label="次の曲"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button>
       <button class="skip" type="button" data-skip="5" aria-label="5秒進む"><svg viewBox="0 0 24 24"><path d="M12 4.5a8 8 0 1 0 8 8"/><path d="M11 2l2.8 2.5L11 7"/><text x="12" y="15.6">5</text></svg></button>
-      <button class="skip" type="button" data-skip="10" aria-label="10秒進む"><svg viewBox="0 0 24 24"><path d="M12 4.5a8 8 0 1 0 8 8"/><path d="M11 2l2.8 2.5L11 7"/><text x="12" y="15.6">10</text></svg></button>
     </div>
     <div class="keysTools">
       <button id="octDown" type="button" class="text">低い音へ</button>
@@ -109,7 +113,6 @@
       <button type="button" class="keySize text">鍵：ふつう</button>
     </div>
     <div class="side">
-      <button id="practice" type="button" class="text" aria-pressed="false">練習</button>
       <button id="speed" type="button" class="text" aria-label="再生速度">1.0倍</button>
       <button id="theme" type="button" class="text" aria-label="光の色"><i></i><span id="themeName">月白</span></button>
       <label class="volume"><span>音量</span><input id="volume" type="range" min="0" max="100" value="85" aria-label="音量"></label>

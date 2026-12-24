@@ -29,11 +29,16 @@ const THEMES = {
   aurora: { name: '極光', right: [0.08, 0.95, 0.68], left: [0.22, 0.42, 1.00], ui: '#7cebc9' },
   ember:  { name: '熾火', right: [1.00, 0.46, 0.10], left: [1.00, 0.16, 0.10], ui: '#ffb375' },
   sakura: { name: '夜桜', right: [1.00, 0.38, 0.62], left: [0.62, 0.36, 1.00], ui: '#ffb0cb' },
+  gold:   { name: '黄金', right: [1.00, 0.76, 0.18], left: [1.00, 0.48, 0.05], ui: '#ffd77a' },
+  leaf:   { name: '若葉', right: [0.55, 1.00, 0.16], left: [0.04, 0.72, 0.36], ui: '#c3f08a' },
+  crimson:{ name: '紅蓮', right: [1.00, 0.10, 0.26], left: [0.72, 0.04, 0.58], ui: '#ff8fa3' },
+  dusk:   { name: '夕映', right: [1.00, 0.50, 0.28], left: [0.30, 0.40, 1.00], ui: '#ffb49a' },
+  silver: { name: '白銀', right: [0.86, 0.90, 0.96], left: [0.52, 0.66, 0.82], ui: '#e6ecf5' },
   prism:  { name: '虹',   right: null, left: null, ui: '#d9d4ff' } // 音の高さで色が変わる
 };
 // サイトのバージョン。更新するたびに数字を上げる（画面の下に出るので、新しくなったか分かる）
-const VERSION = 'v1.2';
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+const VERSION = 'v1.3';
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 /* ---- 端末に保存する設定（壊れていても初期値で動く） ---- */
 const settings = {
@@ -1614,7 +1619,8 @@ const ui = {
     $('play').onclick = () => this.toggle();
     $('prev').onclick = () => player.time() > 4 || this.index < 0 ? this.jump(-1.2) : this.playIndex((this.index + SONGS.length - 1) % SONGS.length);
     $('next').onclick = () => this.playIndex((this.index + 1) % SONGS.length);
-    for (const b of document.querySelectorAll('[data-skip]')) b.onclick = () => this.jump(player.time() + Number(b.dataset.skip)); // 5秒・10秒の移動
+    for (const b of document.querySelectorAll('[data-skip]')) b.onclick = () => this.jump(player.time() + Number(b.dataset.skip)); // 5秒の移動
+    $('update').onclick = () => this.update();
     $('speed').onclick = () => {
       const r = SPEEDS[(SPEEDS.indexOf(player.rate) + 1) % SPEEDS.length]; player.setRate(r);
       $('speed').textContent = (r % 1 === 0 ? r.toFixed(1) : r) + '倍';
@@ -1679,6 +1685,20 @@ const ui = {
     body.append(p); document.documentElement.style.setProperty('--sbpx', p.offsetHeight); p.remove();
   },
   fill(r) { r.style.setProperty('--v', (r.value - r.min) / (r.max - r.min) * 100 + '%'); },
+  // 最新版を読み直す（ホーム画面に追加したアプリには、再読み込みのボタンがないため）
+  async update() {
+    const b = $('update');
+    b.disabled = true; b.textContent = '更新中';
+    try {
+      const files = [location.href.split('#')[0], './style.css', './script.js'];
+      const got = await Promise.all(files.map(u => fetch(u, { cache: 'reload' }))); // 端末に残った古いファイルを取り直す
+      if (got.some(r => !r.ok)) throw new Error('update');
+      location.reload();
+    } catch (e) {
+      b.disabled = false; b.textContent = '更新';
+      this.toast('更新できませんでした。通信を確認して、もう一度押してください。');
+    }
+  },
   setTheme(k) { view.theme = k; $('themeName').textContent = THEMES[k].name; document.documentElement.style.setProperty('--light', THEMES[k].ui); },
   awake() {
     if (body.classList.contains('idle')) { // ボタンを出すためのタップでは、一時停止しない
