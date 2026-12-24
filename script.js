@@ -32,7 +32,7 @@ const THEMES = {
   prism:  { name: '虹',   right: null, left: null, ui: '#d9d4ff' } // 音の高さで色が変わる
 };
 // サイトのバージョン。更新するたびに数字を上げる（画面の下に出るので、新しくなったか分かる）
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 
 /* ---- 端末に保存する設定（壊れていても初期値で動く） ---- */
@@ -1614,6 +1614,7 @@ const ui = {
     $('play').onclick = () => this.toggle();
     $('prev').onclick = () => player.time() > 4 || this.index < 0 ? this.jump(-1.2) : this.playIndex((this.index + SONGS.length - 1) % SONGS.length);
     $('next').onclick = () => this.playIndex((this.index + 1) % SONGS.length);
+    for (const b of document.querySelectorAll('[data-skip]')) b.onclick = () => this.jump(player.time() + Number(b.dataset.skip)); // 5秒・10秒の移動
     $('speed').onclick = () => {
       const r = SPEEDS[(SPEEDS.indexOf(player.rate) + 1) % SPEEDS.length]; player.setRate(r);
       $('speed').textContent = (r % 1 === 0 ? r.toFixed(1) : r) + '倍';

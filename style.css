@@ -89,6 +89,8 @@ body.playing.idle #controls{opacity:0;visibility:hidden;transition:opacity 1.2s 
 #controls svg{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 #full svg{fill:none;width:20px;height:20px}
 #play svg{width:28px;height:28px;stroke-width:0}
+#controls .skip svg{width:26px;height:26px;fill:none}
+#controls .skip text{fill:currentColor;stroke:none;font:700 8.5px var(--sans);text-anchor:middle}
 #controls button[aria-pressed=true]{color:var(--light);background:rgba(255,255,255,.1)}
 .i-pause{display:none}
 body.sounding .i-pause{display:block}
@@ -181,7 +183,8 @@ body.dropping #drop{display:flex}
   #controls{padding-left:calc(16px + var(--sl));padding-right:calc(16px + var(--sr))}
   .buttons{grid-template-columns:1fr 1fr;height:auto;grid-template-areas:"t t" "a b"}
   .transport,.keysTools{grid-area:t;justify-content:center}
-  .transport{gap:26px}
+  .transport{width:100%;justify-content:space-between;max-width:420px;justify-self:center;gap:0}
+  #controls .transport button{min-width:40px}
   .side{gap:0}
   #controls .side button.text{padding:0 9px}
   #practiceBar{flex-direction:column;gap:0;border-radius:18px}
@@ -199,6 +202,21 @@ body.dropping #drop{display:flex}
   .seek input[type=range]{height:22px}
   .volume{display:none}
   #opening{top:20%}
+}
+
+/* 幅がせまい横向きでは、5秒・10秒のボタンが重ならないように詰める */
+@media (orientation:landscape) and (max-width:820px){
+  .buttons{grid-template-columns:auto 1fr auto}
+  .transport{justify-self:center;gap:0}
+  #controls .transport button{min-width:36px}
+  .side{gap:0}
+  #controls .side button{min-width:36px}
+  #controls .side button.text{padding:0 6px}
+}
+/* とても小さい縦画面 */
+@media (max-width:340px) and (orientation:portrait){
+  #controls .buttons button.text{padding:0 4px;min-width:36px;font-size:12px}
+  #toLibrary{margin-left:-4px}
 }
 
 /* ---- スマホの曲えらびは、スクロールせずに1画面に収める ---- */
