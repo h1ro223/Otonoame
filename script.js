@@ -32,7 +32,7 @@ const THEMES = {
   prism:  { name: '虹',   right: null, left: null, ui: '#d9d4ff' } // 音の高さで色が変わる
 };
 // サイトのバージョン。更新するたびに数字を上げる（画面の下に出るので、新しくなったか分かる）
-const VERSION = 'v1.0';
+const VERSION = 'v1.1';
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 
 /* ---- 端末に保存する設定（壊れていても初期値で動く） ---- */
@@ -542,6 +542,7 @@ const LAYER_VEL = [0, 14, 30, 36, 40, 46, 50, 55, 62, 69, 77, 85, 92, 98, 104, 1
 const LAYERS_ONE = [8], LAYERS_THREE = [8, 4, 12], LAYERS_ALL = [8, 4, 12, 15, 2, 6, 10, 14, 1, 16, 9, 7, 11, 5, 13, 3]; // 読み込む順
 // 立体音響で音域ごとの音量が変わらないようにする補正（dB）。SAMPLE_NOTES の順（実測）
 const SPACE_FIX = [-4.2, -5.4, -5.6, -5.2, -5.7, -5.8, -4.2, -5.4, -4.8, -6.7, -1.7, -5.2, -3.6, 1.5, -1.6, -4.2, -6.1, -3.7, -3.5, -2.2, -2, 1, -1.5, 2.1, 3.4, 3.2, 0.6, -0.9, 0.4, -1.8];
+const ATTACK = 0.003; // 鳴り始めの音量を立ち上げる時間（秒）
 const CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
 
 const audio = {
@@ -729,8 +730,7 @@ const audio = {
     src.buffer = buf; src.playbackRate.value = Math.pow(2, (n - sn) / 12);
     // 高音質では、段階が変わっても音量が飛ばないように録音の大きさをそろえる
     const db = settings.hq ? 0.185 * (vel - 62) + this.level['8_' + sn] - this.level[id + '_' + sn] : 0.22 * (vel - LAYER_VEL[id]);
-    const gain = 1.15 * Math.pow(10, db / 20);
-    g.gain.setValueAtTime(gain, when);
+    let gain = 1.15 * Math.pow(10, db / 20);
     let tail = src;
     if (set.length === 1 || have === 1 && want !== id) { // 録音が1組の時は、弱い音ほど柔らかくして補う
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.2;
@@ -740,9 +740,13 @@ const audio = {
     if (settings.space && this.seats) { // 立体音響：片側の録音だけを使うと、混ぜた時の打ち消しがなく位置もはっきりする
       const split = ctx.createChannelSplitter(2);
       tail.connect(split); split.connect(g, sn < 64 || buf.numberOfChannels < 2 ? 0 : 1);
-      g.gain.setValueAtTime(gain * Math.pow(10, (SPACE_FIX[(sn - 21) / 3] || 0) / 20), when);
+      gain *= Math.pow(10, (SPACE_FIX[(sn - 21) / 3] || 0) / 20);
       g.connect(this.seat(n));
     } else tail.connect(g).connect(this.bus);
+    // 鳴り始めは、音量0から一瞬で立ち上げる（iPhoneで、音の最初の瞬間に「プツッ」と鳴るのを防ぐ）
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(gain, when + ATTACK);
     // 弦を止めるダンパー。低い音ほどゆっくり止まり、最高音域は止まらない
     const damp = n >= 90 ? 1.2 : mix(0.16, 0.07, (n - 21) / 69), off = when + dur;
     src.start(when);
@@ -760,7 +764,7 @@ const audio = {
   },
   release(v, at) { // 鍵盤から指を離した時
     if (!v || !this.voices.has(v)) return;
-    const t = Math.max(this.ctx.currentTime, at || 0);
+    const t = Math.max(this.ctx.currentTime, at || 0, v.when + ATTACK); // 立ち上がりの途中では止め始めない
     try { v.g.gain.setTargetAtTime(0, t, v.damp); v.src.stop(t + v.damp * 8); } catch (e) {}
   },
   kill(v, tc) {
